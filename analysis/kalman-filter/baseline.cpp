@@ -215,6 +215,23 @@ void process_waveform(const std::vector<double> & s, std::string name, TDirector
     c->Write(name.c_str());
 }
 
+TGraph* getSlopes(TGraph * gr) {
+    int N = gr->GetN();
+    TGraph * dgr = new TGraph(N-1);
+    for (int i = 0; i < N-1; i++) {
+        double x1 = gr->GetPointX(i);
+        double y1 = gr->GetPointY(i);
+        double x2 = gr->GetPointX(i+1);
+        double y2 = gr->GetPointY(i+1);
+        double slope = (y2-y1)/(x2-x1);
+        dgr->SetPoint(i,x1, slope);
+    }
+    dgr->SetMarkerColor(kRed);
+    dgr->SetMarkerStyle(20);
+    dgr->SetTitle("Derivate of the pulse; time (ns); slope (ADC/ns)");
+    
+    return dgr;
+}
 
 int main(int argc, char const *argv[]) {
 
@@ -231,10 +248,6 @@ int main(int argc, char const *argv[]) {
     std::string output = OPT.GetValue("-o");
 
     TFile *f = new TFile(output.c_str(), "RECREATE");
-    TDirectory* negative_slope_dir = f->mkdir("negative_slope_dir");
-    TDirectory* positive_slope_dir = f->mkdir("positive_slope_dir");
-    TDirectory* normal_slope_dir = f->mkdir("normal_slope_dir");
-
 
     /// --- Histograms
     TH1D* h1_leadingEdgeTime = new TH1D("leadingEdgeTime", "leadingEdgeTime; leadingEdgeTime (ns); count", 100, 0, 1000);
@@ -245,6 +258,46 @@ int main(int argc, char const *argv[]) {
     TH1D* h1_baseline_slope = new TH1D("baseline_slope", "baseline slope; baseline slope (ADC); count", 100, -150, 150);
     TH2D* h2_baseline_corr = new TH2D("baseline_corr", "baseline slope vs constant; constant (ADC); slope (ADC)", 50, 0, 700, 50, -150, 150);
     TH2D* h2_baseline_vs_time = new TH2D("baseline_vs_time", "baseline slope vs leadingEdgeTime; leadingEdgeTime (ns); baseline slope (ADC)", 50, 0, 1000, 50, -150, 150);
+
+
+    /// --- Physic events
+
+    // electron
+    TH1D* H1_electron_vz = new TH1D("electron_vz", "electron vertex; vz (cm); count", 100, -40, 25);
+    TH1D* H1_electron_vz_nocut = new TH1D("electron_vz_nocut", "electron vertex; vz (cm); count", 100, -60, 45);
+    TH1D* H1_electron_p = new TH1D("electron_p", "electron momentum; p (GeV); count", 100, 0, 10.6);
+    TH1D* H1_electron_theta = new TH1D("electron_theta", "electron theta; #theta (deg); count", 100, 0, 40);
+    TH1D* H1_electron_phi = new TH1D("electron_phi", "electron phi; #phi (deg); count", 100, 0, 360);
+
+    // track
+    TH1D* H1_track_vz = new TH1D("track_vz", "track vertex; vz (cm); count", 100, -25, 25);
+    TH1D* H1_track_p = new TH1D("track_p", "track momentum; p (GeV); count", 100, 0, 1.0);
+    TH1D* H1_track_theta = new TH1D("track_theta", "track theta; #theta (deg); count", 100, 0, 180);
+    TH1D* H1_track_phi = new TH1D("track_phi", "track phi; #phi (deg); count", 100, 0, 360);
+    TH1D* H1_track_nhits = new TH1D("track_nhits", "Number of hits per track; nhits; count", 17, 0, 17);
+    TH1D* H1_track_chi2 = new TH1D("track_chi2", "chi2; chi2; count", 100, 0, 15);
+    TH2D* H2_track_corr_p_dEdx = new TH2D("track_corr_p_dEdx", "track : dE/dx versus p; p (GeV); dE/dx", 50, 0, 2.0, 50, 0, 500);
+
+    TH1D* H1_delta_vz = new TH1D("delta_vz", "delta vertex; #Delta vz (cm); count", 100, -16, 16);
+
+    // --- hit
+    TH1D* H1_hit_residual = new TH1D("hit_residual", "residual ; residual (mm); count", 100, -3, 3);
+    TH1D* H1_hit_adc = new TH1D("hit_adc", "ADC; ADC; count", 100, 0, 10000); 
+    TH1D* H1_hit_time = new TH1D("hit_time", "time; time (ns); count", 100, 0, 300);
+    TH1D* H1_hit_leadingEdgeTime = new TH1D("hit_leadingEdgeTime", "leadingEdgeTime ; leadingEdgeTime (ns); count", 100, 200, 650);
+    TH1D* H1_hit_tot = new TH1D("hit_tot", "timeOverThreshold ; ToT (ns); count", 100, 200, 700);
+    TH2D* H2_hit_adc_vs_time = new TH2D("hit_adc_vs_time", "ADC vs time; ADC; time (ns)", 50, 0, 10000, 50, 0, 300);
+    TH2D* H2_hit_adc_vs_leadingEdgeTime = new TH2D("hit_adc_vs_leadingEdgeTime", "ADC vs leadingEdgeTime; ADC; leadingEdgeTime (ns)", 50, 0, 10000, 50, 200, 650);
+    TH2D* H2_hit_adc_vs_tot = new TH2D("hit_adc_vs_tot", "ADC vs ToT; ADC; ToT (ns)", 50, 0, 10000, 50, 250, 700);
+    TH2D* H2_hit_time_vs_tot = new TH2D("hit_time_vs_tot", "time vs ToT; time (ns); toT (ns)", 50, 0, 300, 50, 200, 700);
+
+    TH2D* H2_hit_slope_vs_adc_wfType0 = new TH2D("hit_slope_vs_adc_wfType0", "slope vs ADC for wfType = 0; ADC; slope (ADC/ns)", 50, 0, 4000, 50, 0, 20);
+
+    TH2D* H2_hit_slope_vs_adc_allTypes = new TH2D("hit_slope_vs_adc_allTypes", "slope vs ADC all types; ADC; slope (ADC/ns)", 50, 0, 10000, 50, 0, 40);
+
+    TH1D* H1_diff_adc_wfType0 = new TH1D("hit_diff_adc_wfType0", "#Delta ADC = raw ADC minus predicted ADC;#Delta ADC; count", 100, -400, 400);
+
+    TH2D* H2_hit_new_tot_vs_adc = new TH2D("hit_new_tot_vs_adc", "ADC vs ToT; ADC; ToT (ns)", 50, 1800, 3200, 50, 400, 700);
 
     bool filtering = OPT.GetValue("-filtering") == "true";
 
@@ -274,17 +327,13 @@ int main(int argc, char const *argv[]) {
         /// --- Bank definition
         hipo::bank  adcBank(factory.getSchema("AHDC::adc"));
         hipo::bank  wfBank(factory.getSchema("AHDC::wf"));
-        // hipo::bank  trackBank(factory.getSchema("AHDC::kftrack"));
-        // hipo::bank  hitBank(factory.getSchema("AHDC::hits"));
-        // hipo::bank  recBank(factory.getSchema("REC::Particle"));
+        hipo::bank  trackBank(factory.getSchema("AHDC::kftrack"));
+        hipo::bank  hitBank(factory.getSchema("AHDC::hits"));
+        hipo::bank  recBank(factory.getSchema("REC::Particle"));
         hipo::event event;
         
         // Event counters
         long unsigned int nevents =0;
-
-        int nb_negative_slope = 0;
-        int nb_positive_slope = 0;
-        int nb_normal_slope = 0;
 
         /// --- Loop over events
         while( reader.next()){
@@ -299,15 +348,16 @@ int main(int argc, char const *argv[]) {
             reader.read(event);
             event.getStructure(adcBank);
             event.getStructure(wfBank);
-            // event.getStructure(trackBank);
-            // event.getStructure(hitBank);
-            // event.getStructure(recBank);
+            event.getStructure(trackBank);
+            event.getStructure(hitBank);
+            event.getStructure(recBank);
 
+            /// --- only look at waveforms
             for (int row = 0; row < wfBank.getRows(); row++) {
 
                 std::vector<double> x(Npts), y(Npts);
                 for (int i = 0; i < Npts; i++) {
-                    char* entry = new char[9];
+                    char* entry = new char[50];
                     sprintf(entry, "s%d", i+1);
                     int adc = wfBank.getShort(entry, row);
                     x[i] = i;
@@ -333,100 +383,160 @@ int main(int argc, char const *argv[]) {
                 h2_baseline_corr->Fill(b[0], b[1]);
                 h2_baseline_vs_time->Fill(leadingEdgeTime, b[1]);
 
-                //////////////////////////////
-                // Look at the same waveforms
-                //////////////////////////////
-
-                // Fill pulse
-                std::vector<double> s(20);
-                std::vector<double> xb(4), yb(4);
-                for (int i = 0; i < 20; i++) {
-                    char* entry = new char[9];
-                    sprintf(entry, "s%d", i+1);
-                    int adc = wfBank.getShort(entry, row);
-                    s[i] = adc;
-                    if (i < 4) {
-                        xb[i] = i;
-                        yb[i] = adc;
-                    }
-                }
-
-                std::vector<double> bb = linear_regression(xb, yb); // use the same slope at 4 bins for comparison
-                double slope = bb[1];
-
-                // Negative slope
-                if (slope < -20) {                     
-                    nb_negative_slope++;
-                    if (nb_negative_slope <= 20) {
-                        std::string name = "wf_";
-                        name += std::to_string(nb_negative_slope);
-                        process_waveform(s, name, negative_slope_dir);
-                    }
-                }
-
-                // Positive slope
-                else if (slope > 15) {                     
-                    nb_positive_slope++;
-                    if (nb_positive_slope <= 20) {
-                        std::string name = "wf_";
-                        name += std::to_string(nb_positive_slope);
-                        process_waveform(s, name, positive_slope_dir);
-                    }
-                }
-
-                // Normal slope
-                else if (slope > -5 && slope < 5) {                     
-                    nb_normal_slope++;
-                    if (nb_normal_slope <= 20) {
-                        std::string name = "wf_";
-                        name += std::to_string(nb_normal_slope);
-                        process_waveform(s, name, normal_slope_dir);
-                    }
-                }
-
-
-
             } // end loop over wf rows
 
 
+            /// --- Look at physic events
 
+            /// --- Loop over electron
+            for (int i = 0; i < recBank.getRows(); i++) {
+                // Look for electrons
+                if (recBank.getInt("pid", i) == 11) {
+                    double vze = recBank.getFloat("vz", i) * Units::cm;
+                    H1_electron_vz_nocut->Fill(vze);
+                    {
+                        double px = recBank.getFloat("px", i) * Units::GeV;
+                        double py = recBank.getFloat("py", i) * Units::GeV;
+                        double pz = recBank.getFloat("pz", i) * Units::GeV;
+                        double p = sqrt(px*px + py*py + pz*pz);
+                        double theta = acos(pz/p);
+                        double phi = atan2(py, px);
 
+                        H1_electron_p->Fill(p);
+                        H1_electron_theta->Fill(theta / Units::deg); // read per degree to convert in degree
+                        H1_electron_phi->Fill(phi > 0 ? phi / Units::deg : 360 + phi / Units::deg);
+                        H1_electron_vz->Fill(vze);
+                    }
 
+                    /// --- Loop over track
+                    for (int i = 0; i < trackBank.getRows(); i++) {
+                        int nhits = trackBank.getInt("n_hits", i);
+                        double chi2 = trackBank.getFloat("chi2", i);
+                        if (nhits >= 7 && chi2 < 8) {
+                            double vz = trackBank.getFloat("z", i) * Units::mm;
+                            double px = trackBank.getFloat("px", i) * Units::MeV;
+                            double py = trackBank.getFloat("py", i) * Units::MeV;
+                            double pz = trackBank.getFloat("pz", i) * Units::MeV;
+                            double dEdx = trackBank.getFloat("dEdx", i) * Units::MeV/Units::mm;
 
+                            double p = sqrt(px*px + py*py + pz*pz);
+                            double theta = acos(pz/p);
+                            double phi = atan2(py, px);
+
+                            H1_track_p->Fill(p);
+                            H1_track_theta->Fill(theta / Units::deg); // read per degree to convert in degree
+                            H1_track_phi->Fill(phi > 0 ? phi / Units::deg : 360 + phi / Units::deg);
+                            H1_track_nhits->Fill(nhits);
+                            H1_track_chi2->Fill(chi2);
+                            H1_track_vz->Fill(vz);
+                            H2_track_corr_p_dEdx->Fill(p, dEdx / (Units::MeV/Units::mm));
+                            H1_delta_vz->Fill(vze - vz);
+
+                            // Loop over hit for this track
+                            int trackid = trackBank.getInt("trackid", i);
+                            for (int j = 0; j < hitBank.getRows(); j++) {
+                                if (hitBank.getInt("trackid", j) == trackid) {
+                                    double residual = hitBank.getDouble("residual", j);
+                                    double time = hitBank.getDouble("time", j);
+                                    
+                                    int adcRow = hitBank.getShort("id", j) - 1;
+                                    //double adc = hitBank.getInt("adc", j);
+                                    double raw_adc = adcBank.getInt("ADC", adcRow);
+                                    double tot = adcBank.getFloat("timeOverThreshold", adcRow);
+                                    double leadingEdgeTime = adcBank.getFloat("leadingEdgeTime", adcRow);
+                                    int wfType = adcBank.getShort("wfType", adcRow);
+
+                                    H1_hit_residual->Fill(residual);
+                                    H1_hit_adc->Fill(raw_adc);
+                                    H1_hit_time->Fill(time);
+                                    H1_hit_leadingEdgeTime->Fill(leadingEdgeTime);
+                                    H1_hit_tot->Fill(tot);
+
+                                    H2_hit_adc_vs_time->Fill(raw_adc, time);
+                                    H2_hit_adc_vs_leadingEdgeTime->Fill(raw_adc, leadingEdgeTime);
+                                    H2_hit_adc_vs_tot->Fill(raw_adc, tot);
+                                    H2_hit_time_vs_tot->Fill(time, tot);
+
+                                    ///////////////////////////
+                                    // pulse analysis
+                                    ///////////////////////////
+                                    TGraph * gr = new TGraph();
+                                    for (int bin  = 0; bin < 20; bin++) {
+                                        double s = wfBank.getShort(TString::Format("s%d",bin+1).Data(), adcRow);
+                                        gr->AddPoint(bin*48.0, s);
+                                    }
+                                    TGraph* gr_slope = getSlopes(gr);
+                                    // extract max slope
+                                    int N = gr->GetN();
+                                    double ymax = 0;
+                                    //double xmax = 0;
+                                    for (int i = 0; i < N; i++) {
+                                        //double x = gr_slope->GetPointX(i);
+                                        double y = gr_slope->GetPointY(i);
+                                        if (y > ymax) {
+                                            ymax = y;
+                                            //xmax = x;
+                                        }
+                                    }
+                                    double slope_max = ymax;
+                                    //double time_slope_max = xmax;
+                                    H2_hit_slope_vs_adc_allTypes->Fill(raw_adc, slope_max);
+
+                                    if (wfType == 0) {
+                                        double predicted_adc = -28.753520 + 191.791679*slope_max;
+                                        double delta_adc = raw_adc - predicted_adc;
+
+                                        H2_hit_slope_vs_adc_wfType0->Fill(raw_adc, slope_max);
+                                        H1_diff_adc_wfType0->Fill(delta_adc);
+
+                                    }
+
+                                    double ADC_LIMIT = 1800;
+                                    if (raw_adc > ADC_LIMIT && raw_adc < 3500) {
+                                        int N = gr->GetN();
+                                        double half_amp = ADC_LIMIT/2;
+                                        // simulate a saturated signal
+                                        TGraph* gr_truncated = new TGraph();
+                                        for (int i = 0; i < N; i++) {
+                                            double x = gr->GetPointX(i);
+                                            double y = gr->GetPointY(i);
+                                            gr_truncated->AddPoint(x, std::min(y, ADC_LIMIT));
+                                        }
+                                        // extract time at half amplitude
+                                        double t1 = -99;
+                                        double t2 = -99;
+                                        for (int i = 0; i < N-1; i++) {
+                                            double x1 = gr->GetPointX(i);
+                                            double y1 = gr->GetPointY(i);
+                                            double x2 = gr->GetPointX(i+1);
+                                            double y2 = gr->GetPointY(i+1);
+                                            double a = (y1-y2)/(x1-x2);
+                                            if (y1 < half_amp && y2 > half_amp) {
+                                                t1 = x1 + (half_amp-y1)/a;
+                                            }
+                                            if (y1 > half_amp && y2 < half_amp) {
+                                                t2 = x1 + (half_amp-y1)/a;
+                                            }
+                                        }
+                                        if (t1 < 0 || t2 < 0) continue;
+                                        double new_tot = t2-t1;
+                                        H2_hit_new_tot_vs_adc->Fill(raw_adc, new_tot);
+
+                                } // limited adc range 
+                            } // hit macthing trackid
+                        } // loop over hits
+                    } // tracks
+                } // loop over trakcs
+            } // pid == 1 
+            }// rec::particle
         } // end loop over events
-
     } // end loop over files
-
 
     if (filtering) {
         writer.close();
         writer.showSummary();
     }
 
-    // {
-    //     TH1D* h1 = (TH1D*) h1_baseline_slope->Clone("h1_baseline_processed");
-    //     double population = 0.6827;
-    //     double alpha = 0.5*(1-population);
-    //     double p[2] = {alpha, 1-alpha};
-    //     double q[2];
-    //     h1->GetQuantiles(2, q, p);
-
-    //     TCanvas* c = new TCanvas();
-    //     h1->Draw("hsit");
-    //     double count = h1->GetMaximum();
-    //     TLine* l0 = new TLine(q[0], 0, q[0], count);
-    //     TLine* l1 = new TLine(q[1], 0, q[1], count);
-        
-    //     l0->Draw("l same");
-    //     l1->Draw("l same");
-
-    //     l0->SetLineColor(kRed);
-    //     l1->SetLineColor(kRed);
-
-    //     f->cd();
-    //     c->Write("baseline_processed");
-    // }
-    
 
 
     // Save
@@ -438,6 +548,104 @@ int main(int argc, char const *argv[]) {
     h1_baseline_slope->Write(h1_baseline_slope->GetName());
     h2_baseline_corr->Write(h2_baseline_corr->GetName());
     h2_baseline_vs_time->Write(h2_baseline_vs_time->GetName());
+
+    {
+        // --- track
+        TDirectory * track_dir = f->mkdir("track");
+        track_dir->cd();
+        H1_track_vz->Write(H1_track_vz->GetName());
+        H1_track_p->Write(H1_track_p->GetName());
+        H1_track_theta->Write(H1_track_theta->GetName());
+        H1_track_phi->Write(H1_track_phi->GetName());
+        H1_track_nhits->Write(H1_track_nhits->GetName());
+        H1_track_chi2->Write(H1_track_chi2->GetName());
+        H2_track_corr_p_dEdx->Write(H2_track_corr_p_dEdx->GetName());
+        H1_delta_vz->Write(H1_delta_vz->GetName());
+        H1_hit_residual->Write(H1_hit_residual->GetName());   
+
+        // --- electron
+        TDirectory * electron_dir = f->mkdir("electron");
+        electron_dir->cd();
+        H1_electron_vz->Write(H1_electron_vz->GetName());
+        H1_electron_vz_nocut->Write(H1_electron_vz_nocut->GetName());
+        H1_electron_p->Write(H1_electron_p->GetName());
+        H1_electron_theta->Write(H1_electron_theta->GetName());
+        H1_electron_phi->Write(H1_electron_phi->GetName());
+
+        // --- AHDC::adc
+        TDirectory * adc_dir = f->mkdir("time_versus_adc");
+        adc_dir->cd();
+
+        H1_hit_adc->Write(H1_hit_adc->GetName()); 
+        H1_hit_time->Write(H1_hit_time->GetName()); 
+        H1_hit_leadingEdgeTime->Write(H1_hit_leadingEdgeTime->GetName()); 
+        H1_hit_tot->Write(H1_hit_tot->GetName());
+        H2_hit_adc_vs_time->Write(H2_hit_adc_vs_time->GetName());
+        H2_hit_adc_vs_leadingEdgeTime->Write(H2_hit_adc_vs_leadingEdgeTime->GetName());
+        H2_hit_adc_vs_tot->Write(H2_hit_adc_vs_tot->GetName());
+        H2_hit_time_vs_tot->Write(H2_hit_time_vs_tot->GetName());
+
+        H2_hit_slope_vs_adc_wfType0->Write(H2_hit_slope_vs_adc_wfType0->GetName());
+
+        H2_hit_slope_vs_adc_allTypes->Write(H2_hit_slope_vs_adc_allTypes->GetName());
+
+        H1_diff_adc_wfType0->Write(H1_diff_adc_wfType0->GetName());
+        
+        H2_hit_new_tot_vs_adc->Write(H2_hit_new_tot_vs_adc->GetName());
+    }
+
+    /// --- post processing
+    if (f->cd("time_versus_adc")) {
+        f->mkdir("time_versus_adc/fits");
+    }
+    TH2D* h2 = (TH2D*) H2_hit_slope_vs_adc_wfType0->Clone("adc_vs_slopemax");
+    TGraphErrors* gr = new TGraphErrors();
+    int nbins = h2->GetXaxis()->GetNbins();
+    int step = 5;
+    int bin = 4;
+    while (bin < nbins && bin < nbins-3*step) {
+        int binSup = std::min(bin+step, nbins);
+        TH1D* h_tmp = h2->ProjectionY(TString::Format("h_tmp_%d-%d", bin, binSup).Data(), bin, binSup);
+        // fit
+        h_tmp->Fit("gaus", "RQ", "", h_tmp->GetMean() - 2*h_tmp->GetStdDev(), h_tmp->GetMean() + 2*h_tmp->GetStdDev());
+        TF1 *gaus = h_tmp->GetFunction("gaus");
+        double mean = gaus->GetParameter("Mean");
+        double sigma = gaus->GetParameter("Sigma");
+        // data
+        double xinf = h2->GetXaxis()->GetBinCenter(bin);
+        double xsup = h2->GetXaxis()->GetBinCenter(binSup);
+        double xval = 0.5*(xinf+xsup);
+        //double yval = h_tmp->GetMaximum();
+        // save
+        gr->AddPointError(xval, mean, 0, sigma);
+        if (f->cd("time_versus_adc/fits")) 
+            h_tmp->Write(h_tmp->GetName());
+        // go to next bin
+        bin += step;
+    }
+
+    if (f->cd("time_versus_adc")) {
+        TCanvas* c = new TCanvas();
+        h2->Draw("colz");
+        h2->SetStats(0);
+        gr->SetMarkerColor(kBlack);
+        gr->SetMarkerStyle(21);
+        gr->SetMarkerSize(2);
+        gr->SetLineWidth(3);
+        gr->SetLineColor(kBlack);
+        gr->Draw("same pe");
+        // fit
+        gr->Fit("pol1","R","", 0, 4000);
+        TF1* fn = gr->GetFunction("pol1");
+        fn->SetLineWidth(3);
+        TText text;
+        text.SetTextSize(0.035);
+        double p0 = fn->GetParameter(0);
+        double p1 = fn->GetParameter(1);
+        text.DrawText(250, 18, TString::Format("slope = %lf + %lf*ADC", p0, p1).Data());
+        text.DrawText(250, 16, TString::Format("ADC = %lf + %lf*slope", -p0/p1, 1/p1).Data());
+        c->Write("hit_slope_vs_adc_wfType0_fitted");
+    }
 
 
 
