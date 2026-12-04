@@ -541,13 +541,19 @@ int main(int argc, char const *argv[]) {
 
     // Save
     f->cd();
-    h1_leadingEdgeTime->Write(h1_leadingEdgeTime->GetName());
-    h1_wfType->Write(h1_wfType->GetName());
-    h1_baseline->Write(h1_baseline->GetName());
-    h1_baseline_constant->Write(h1_baseline_constant->GetName());
-    h1_baseline_slope->Write(h1_baseline_slope->GetName());
-    h2_baseline_corr->Write(h2_baseline_corr->GetName());
-    h2_baseline_vs_time->Write(h2_baseline_vs_time->GetName());
+    {
+        // --- track
+        TDirectory * all_dir = f->mkdir("all_waveforms");
+        all_dir->cd();
+        h1_leadingEdgeTime->Write(h1_leadingEdgeTime->GetName());
+        h1_wfType->Write(h1_wfType->GetName());
+        h1_baseline->Write(h1_baseline->GetName());
+        h1_baseline_constant->Write(h1_baseline_constant->GetName());
+        h1_baseline_slope->Write(h1_baseline_slope->GetName());
+        h2_baseline_corr->Write(h2_baseline_corr->GetName());
+        h2_baseline_vs_time->Write(h2_baseline_vs_time->GetName());
+    }
+    
 
     {
         // --- track
