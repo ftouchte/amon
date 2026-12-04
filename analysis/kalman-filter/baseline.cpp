@@ -252,6 +252,7 @@ int main(int argc, char const *argv[]) {
     /// --- Histograms
     TH1D* h1_leadingEdgeTime = new TH1D("leadingEdgeTime", "leadingEdgeTime; leadingEdgeTime (ns); count", 100, 0, 1000);
     TH1D* h1_baseline = new TH1D("baseline", "baseline; baseline (ADC); count", 100, 0, 700);
+    TH1D* h1_firstSample = new TH1D("firstSample", "s0; s0 (ADC); count", 400, 100, 500);
     TH1I* h1_wfType = new TH1I("wfType", "wfType; wfType; count", 7, 0, 7);
 
     TH1D* h1_baseline_constant = new TH1D("baseline_constant", "baseline constant; baseline constant (ADC); count", 100, 0, 700);
@@ -369,7 +370,7 @@ int main(int argc, char const *argv[]) {
 
                 int wfType = adcBank.getShort("wfType", row);
                 double leadingEdgeTime = adcBank.getFloat("leadingEdgeTime", row);
-                int ped = adcBank.getFloat("ped", row);
+                double ped = adcBank.getFloat("ped", row);
                 //int integra
 
                 if (wfType > 0) continue;
@@ -378,6 +379,7 @@ int main(int argc, char const *argv[]) {
                 h1_leadingEdgeTime->Fill(leadingEdgeTime);
                 h1_wfType->Fill(wfType);
                 h1_baseline->Fill(ped);
+                h1_firstSample->Fill(wfBank.getShort("s1", row));
                 h1_baseline_constant->Fill(b[0]);
                 h1_baseline_slope->Fill(b[1]);
                 h2_baseline_corr->Fill(b[0], b[1]);
@@ -548,6 +550,7 @@ int main(int argc, char const *argv[]) {
         h1_leadingEdgeTime->Write(h1_leadingEdgeTime->GetName());
         h1_wfType->Write(h1_wfType->GetName());
         h1_baseline->Write(h1_baseline->GetName());
+        h1_firstSample->Write(h1_firstSample->GetName());
         h1_baseline_constant->Write(h1_baseline_constant->GetName());
         h1_baseline_slope->Write(h1_baseline_slope->GetName());
         h2_baseline_corr->Write(h2_baseline_corr->GetName());
