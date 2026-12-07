@@ -13,6 +13,7 @@
 #include <vector>
 #include <string>
 #include <chrono>
+#include <fstream>
 
 #include "fOptions.h"
 #include "Units.h"
@@ -305,6 +306,9 @@ int main(int argc, char const *argv[]) {
     /// -- HIPO writer : filter events
     hipo::writer writer;
 
+    std::string name = output + "_filtered_events.txt";
+    std::ofstream ofs(name.c_str());
+
     /// --- Loop over files
     int nfiles = 0;
     for (std::string filename : filenames) {
@@ -425,6 +429,8 @@ int main(int argc, char const *argv[]) {
                             double theta = acos(pz/p);
                             double phi = atan2(py, px);
 
+                            ofs << nevents << " ";
+
                             H1_track_p->Fill(p);
                             H1_track_theta->Fill(theta / Units::deg); // read per degree to convert in degree
                             H1_track_phi->Fill(phi > 0 ? phi / Units::deg : 360 + phi / Units::deg);
@@ -538,6 +544,8 @@ int main(int argc, char const *argv[]) {
         writer.close();
         writer.showSummary();
     }
+
+    ofs.close();
 
 
 
