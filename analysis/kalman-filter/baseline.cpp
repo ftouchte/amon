@@ -234,6 +234,56 @@ TGraph* getSlopes(TGraph * gr) {
     return dgr;
 }
 
+bool hasAHitOnAlllayers(int trackid, hipo::bank hitBank) {
+    using USet = std::unordered_set<long long>;
+    USet listOfLayers;
+	//std::cout << "Layer triggered : ";
+    for (int i = 0; i < hitBank.getRows(); i ++) {
+        if (hitBank.getInt("trackid", i) == trackid) {
+            int layer = 10*hitBank.getByte("superlayer", i) + hitBank.getByte("layer", i);
+            listOfLayers.insert(layer);
+			//std::cout << layer << " ";
+        }
+    }
+	//std::cout << std::endl;
+    USet allLayers = {11, 21, 22, 31, 32, 41, 42, 51};
+    USet r;
+	//std::cout << "r : ";
+    for (auto x : allLayers) {
+        if (listOfLayers.count(x)) {
+            r.insert(x);
+			//std::cout << x << " ";
+        }
+    }
+	//std::cout << " (size : "<< r.size() << ")" << std::endl;
+    return r.size() == 8;
+}
+
+bool hasAHitOnAllSuperlayers(int trackid, hipo::bank hitBank) {
+    using USet = std::unordered_set<long long>;
+    USet listOfSLayers;
+	//std::cout << "Super Layer triggered : ";
+    for (int i = 0; i < hitBank.getRows(); i ++) {
+        if (hitBank.getInt("trackid", i) == trackid) {
+            int slayer = hitBank.getByte("superlayer", i);
+            listOfSLayers.insert(slayer);
+	//		std::cout << slayer << " ";
+        }
+    }
+	//std::cout << std::endl;
+    USet allLayers = {1, 2, 3, 4, 5};
+    USet r;
+	//std::cout << "r : ";
+    for (auto x : allLayers) {
+        if (listOfSLayers.count(x)) {
+            r.insert(x);
+	//		std::cout << x << " ";
+        }
+    }
+	//std::cout << " (size : "<< r.size() << ")" << std::endl;
+    return r.size() == 5;
+}
+
 int main(int argc, char const *argv[]) {
 
     auto start = std::chrono::high_resolution_clock::now();
@@ -306,7 +356,7 @@ int main(int argc, char const *argv[]) {
     /// -- HIPO writer : filter events
     hipo::writer writer;
 
-    std::string name = output + "_filtered_events.txt";
+    std::string name = output + ".evts.txt";
     std::ofstream ofs(name.c_str());
 
     /// --- Loop over files
@@ -418,7 +468,9 @@ int main(int argc, char const *argv[]) {
                     for (int i = 0; i < trackBank.getRows(); i++) {
                         int nhits = trackBank.getInt("n_hits", i);
                         double chi2 = trackBank.getFloat("chi2", i);
+                        int trackid = trackBank.getInt("trackid", i);
                         if (nhits >= 7 && chi2 < 8) {
+                        //if (hasAHitOnAllSuperlayers(trackid, hitBank) && chi2 < 8) {
                             double vz = trackBank.getFloat("z", i) * Units::mm;
                             double px = trackBank.getFloat("px", i) * Units::MeV;
                             double py = trackBank.getFloat("py", i) * Units::MeV;
@@ -441,7 +493,6 @@ int main(int argc, char const *argv[]) {
                             H1_delta_vz->Fill(vze - vz);
 
                             // Loop over hit for this track
-                            int trackid = trackBank.getInt("trackid", i);
                             for (int j = 0; j < hitBank.getRows(); j++) {
                                 if (hitBank.getInt("trackid", j) == trackid) {
                                     double residual = hitBank.getDouble("residual", j);
