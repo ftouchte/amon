@@ -39,6 +39,9 @@
 #include "TMath.h"
 #include "TLine.h"
 
+#include "AhdcCCDB.h"
+#include "TPaveStats.h"
+
 int Npts = 4; // nb of points for the baseline
 
 
@@ -284,6 +287,36 @@ bool hasAHitOnAllSuperlayers(int trackid, hipo::bank hitBank) {
     return r.size() == 5;
 }
 
+int slc2wire(int sector, int layer, int component) {
+    if (layer == 11) {
+        return component - 1;
+    } 
+    else if (layer == 21) {
+        return 47 + component - 1;
+    } 
+    else if (layer == 22) {
+        return 47 + 56 + component - 1;
+    } 
+    else if (layer == 31) {
+        return 47 + 56 + 56 + component - 1;
+    } 
+    else if (layer == 32) {
+        return 47 + 56 + 56 + 72 + component - 1;
+    } 
+    else if (layer == 41) {
+        return 47 + 56 + 56 + 72 + 72 + component - 1;
+    } 
+    else if (layer == 42) {
+        return 47 + 56 + 56 + 72 + 72 + 87 + component - 1;
+    } 
+    else if (layer == 51) {
+        return 47 + 56 + 56 + 72 + 72 + 87 + 87 + component - 1;
+    } else {
+        return -1; // not a ahdc wire
+    }
+}
+
+
 int main(int argc, char const *argv[]) {
 
     auto start = std::chrono::high_resolution_clock::now();
@@ -305,6 +338,8 @@ int main(int argc, char const *argv[]) {
     TH1D* h1_baseline = new TH1D("baseline", "baseline; baseline (ADC); count", 100, 0, 700);
     TH1D* h1_firstSample = new TH1D("firstSample", "s0; s0 (ADC); count", 400, 100, 500);
     TH1I* h1_wfType = new TH1I("wfType", "wfType; wfType; count", 7, 0, 7);
+    TH1D* h1_occ = new TH1D("occupancy", "occupancy; wire number; count [%]", 576, 0, 576);
+    TH1D* h1_occ_after_cuts = new TH1D("occupancy_after_cuts", "occupancy; wire number; count [%]", 576, 0, 576);
 
     TH1D* h1_baseline_constant = new TH1D("baseline_constant", "baseline constant; baseline constant (ADC); count", 100, 0, 700);
     TH1D* h1_baseline_slope = new TH1D("baseline_slope", "baseline slope; baseline slope (ADC); count", 100, -150, 150);
@@ -363,6 +398,8 @@ int main(int argc, char const *argv[]) {
     std::string name = output + ".evts.txt";
     std::ofstream ofs(name.c_str());
 
+    long unsigned int nevents =0;
+
     /// --- Loop over files
     int nfiles = 0;
     for (std::string filename : filenames) {
@@ -389,10 +426,12 @@ int main(int argc, char const *argv[]) {
         hipo::bank  trackBank(factory.getSchema("AHDC::kftrack"));
         hipo::bank  hitBank(factory.getSchema("AHDC::hits"));
         hipo::bank  recBank(factory.getSchema("REC::Particle"));
+        hipo::bank  evtBank(factory.getSchema("REC::Event"));
         hipo::event event;
+
         
-        // Event counters
-        long unsigned int nevents =0;
+
+        AhdcCCDB* cc = new AhdcCCDB("mysql://clas12reader@clasdb.jlab.org/clas12", 22098, "default", "no");
 
         /// --- Loop over events
         while( reader.next()){
@@ -410,6 +449,9 @@ int main(int argc, char const *argv[]) {
             event.getStructure(trackBank);
             event.getStructure(hitBank);
             event.getStructure(recBank);
+            event.getStructure(evtBank);
+
+            double startTime = evtBank.getFloat("startTime", 0);
 
             /// --- only look at waveforms
             for (int row = 0; row < wfBank.getRows(); row++) {
@@ -430,9 +472,20 @@ int main(int argc, char const *argv[]) {
                 double leadingEdgeTime = adcBank.getFloat("leadingEdgeTime", row);
                 double ped = adcBank.getFloat("ped", row);
                 double amp = adcBank.getInt("ADC", row);
-                //int integra
 
-                if (wfType > 0) continue;
+                int sector = wfBank.getByte("sector", row);
+                int layer = wfBank.getByte("layer", row);
+                int component = wfBank.getShort("component", row);
+                double t0 = cc->get_t0(sector, layer, component).t0;
+
+                double time = leadingEdgeTime - t0 - startTime;
+                double tot = adcBank.getFloat("timeOverThreshold", row);
+
+                h1_occ->Fill(slc2wire(sector, layer, component));
+
+                if (time >= 0 && time <= 340 && ped >= 0 && ped <= 400 && tot >= 300 && tot <= 750 && amp >= 30 && wfType <= 2) {
+                    h1_occ_after_cuts->Fill(slc2wire(sector, layer, component));
+                }
 
 
                 h1_leadingEdgeTime->Fill(leadingEdgeTime);
@@ -475,8 +528,8 @@ int main(int argc, char const *argv[]) {
                         double chi2 = trackBank.getFloat("chi2", i);
                         int trackid = trackBank.getInt("trackid", i);
                         //if (nhits >= 7 && chi2 < 8) {
-                        //if (hasAHitOnAlllayers(trackid, hitBank) && chi2 < 8) {
-                        if (hasAHitOnAlllayers(trackid, hitBank)) {
+                        if (hasAHitOnAlllayers(trackid, hitBank) && chi2 < 8) {
+                        //if (hasAHitOnAlllayers(trackid, hitBank)) {
                             double vz = trackBank.getFloat("z", i) * Units::mm;
                             double px = trackBank.getFloat("px", i) * Units::MeV;
                             double py = trackBank.getFloat("py", i) * Units::MeV;
@@ -637,6 +690,36 @@ int main(int argc, char const *argv[]) {
         h1_baseline_slope->Write(h1_baseline_slope->GetName());
         h2_baseline_corr->Write(h2_baseline_corr->GetName());
         h2_baseline_vs_time->Write(h2_baseline_vs_time->GetName());
+
+        h1_occ->Scale(100.0/nevents);
+        h1_occ_after_cuts->Scale(100.0/nevents);
+        h1_occ->Write(h1_occ->GetName());
+        h1_occ_after_cuts->Write(h1_occ_after_cuts->GetName());
+        
+        TCanvas* c = new TCanvas();
+        h1_occ->Draw("hist");
+        h1_occ_after_cuts->Draw("hist sames");
+
+        c->Update();
+
+        h1_occ->SetLineColor(kBlue-2);
+        h1_occ_after_cuts->SetLineColor(kRed);
+
+        TPaveStats *st1 = (TPaveStats*)h1_occ->FindObject("stats");
+        TPaveStats *st2 = (TPaveStats*)h1_occ_after_cuts->FindObject("stats");
+
+        if (st1 != nullptr && st2 != nullptr) {
+            st1->SetTextColor(kBlue-2);
+            st1->SetLineColor(kBlue-2);
+
+            st2->SetTextColor(kRed);
+            st2->SetLineColor(kRed);
+        }
+
+        
+
+        c->Update();
+        c->Write("h1_occ_combined");
     }
     
 
