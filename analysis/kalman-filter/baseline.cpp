@@ -308,7 +308,7 @@ int main(int argc, char const *argv[]) {
 
     TH1D* h1_baseline_constant = new TH1D("baseline_constant", "baseline constant; baseline constant (ADC); count", 100, 0, 700);
     TH1D* h1_baseline_slope = new TH1D("baseline_slope", "baseline slope; baseline slope (ADC); count", 100, -150, 150);
-    TH2D* h2_baseline_corr = new TH2D("baseline_corr", "baseline slope vs constant; constant (ADC); slope (ADC)", 50, 0, 700, 50, -150, 150);
+    TH2D* h2_baseline_corr = new TH2D("baseline_corr", "baseline slope vs constant; constant (ADC); slope (ADC)", 50, 0, 4000, 50, -150, 150);
     TH2D* h2_baseline_vs_time = new TH2D("baseline_vs_time", "baseline slope vs leadingEdgeTime; leadingEdgeTime (ns); baseline slope (ADC)", 50, 0, 1000, 50, -150, 150);
 
 
@@ -348,6 +348,10 @@ int main(int argc, char const *argv[]) {
     TH2D* H2_hit_slope_vs_adc_allTypes = new TH2D("hit_slope_vs_adc_allTypes", "slope vs ADC all types; ADC; slope (ADC/ns)", 50, 0, 10000, 50, 0, 40);
 
     TH1D* H1_diff_adc_wfType0 = new TH1D("hit_diff_adc_wfType0", "#Delta ADC = raw ADC minus predicted ADC;#Delta ADC; count", 100, -400, 400);
+
+    TH1D* H1_rising_time = new TH1D("h1_rising_time", "rising time based on the slope; time (ns); count", 100, 0, 700);
+    TH1D* H1_delta_bin = new TH1D("h1_delta_bin", "#Delta bin = binSlopeMax - binMin; #Delta bin; count", 10, 0, 10);
+    TH1D* H1_delta_bin_nozero = new TH1D("h1_delta_bin_nozero", "#Delta bin = binSlopeMax - binMin with binmin != 0; #Delta bin; count", 10, 0, 10);
 
     TH2D* H2_hit_new_tot_vs_adc = new TH2D("hit_new_tot_vs_adc", "ADC vs ToT; ADC; ToT (ns)", 50, 1800, 3200, 50, 400, 700);
 
@@ -425,6 +429,7 @@ int main(int argc, char const *argv[]) {
                 int wfType = adcBank.getShort("wfType", row);
                 double leadingEdgeTime = adcBank.getFloat("leadingEdgeTime", row);
                 double ped = adcBank.getFloat("ped", row);
+                double amp = adcBank.getInt("ADC", row);
                 //int integra
 
                 if (wfType > 0) continue;
@@ -469,8 +474,9 @@ int main(int argc, char const *argv[]) {
                         int nhits = trackBank.getInt("n_hits", i);
                         double chi2 = trackBank.getFloat("chi2", i);
                         int trackid = trackBank.getInt("trackid", i);
-                        if (nhits >= 7 && chi2 < 8) {
-                        //if (hasAHitOnAllSuperlayers(trackid, hitBank) && chi2 < 8) {
+                        //if (nhits >= 7 && chi2 < 8) {
+                        //if (hasAHitOnAlllayers(trackid, hitBank) && chi2 < 8) {
+                        if (hasAHitOnAlllayers(trackid, hitBank)) {
                             double vz = trackBank.getFloat("z", i) * Units::mm;
                             double px = trackBank.getFloat("px", i) * Units::MeV;
                             double py = trackBank.getFloat("py", i) * Units::MeV;
@@ -528,18 +534,32 @@ int main(int argc, char const *argv[]) {
                                     // extract max slope
                                     int N = gr->GetN();
                                     double ymax = 0;
-                                    //double xmax = 0;
+                                    int bin_slope_max = 0;
                                     for (int i = 0; i < N; i++) {
                                         //double x = gr_slope->GetPointX(i);
                                         double y = gr_slope->GetPointY(i);
                                         if (y > ymax) {
                                             ymax = y;
-                                            //xmax = x;
+                                            bin_slope_max = i;
                                         }
                                     }
+
                                     double slope_max = ymax;
-                                    //double time_slope_max = xmax;
+                                    
                                     H2_hit_slope_vs_adc_allTypes->Fill(raw_adc, slope_max);
+
+
+                                    // extract min adc
+                                    int binMin = bin_slope_max;
+                                    double adcMin = gr_slope->GetPointY(bin_slope_max);
+                                    for (int i = bin_slope_max; i >= 0; i--) {
+                                        //double x = gr_slope->GetPointX(i);
+                                        double y = gr_slope->GetPointY(i);
+                                        if (y < adcMin) {
+                                            adcMin = y;
+                                            binMin = i;
+                                        }
+                                    }
 
                                     if (wfType == 0) {
                                         double predicted_adc = -28.753520 + 191.791679*slope_max;
@@ -547,6 +567,9 @@ int main(int argc, char const *argv[]) {
 
                                         H2_hit_slope_vs_adc_wfType0->Fill(raw_adc, slope_max);
                                         H1_diff_adc_wfType0->Fill(delta_adc);
+                                        H1_rising_time->Fill(raw_adc/slope_max);
+                                        H1_delta_bin->Fill(bin_slope_max - binMin);
+                                        if (binMin != 0) H1_delta_bin_nozero->Fill(bin_slope_max - binMin);
 
                                     }
 
@@ -654,6 +677,9 @@ int main(int argc, char const *argv[]) {
         H2_hit_time_vs_tot->Write(H2_hit_time_vs_tot->GetName());
 
         H2_hit_slope_vs_adc_wfType0->Write(H2_hit_slope_vs_adc_wfType0->GetName());
+        H1_rising_time->Write(H1_rising_time->GetName());
+        H1_delta_bin->Write(H1_delta_bin->GetName());
+        H1_delta_bin_nozero->Write(H1_delta_bin_nozero->GetName());
 
         H2_hit_slope_vs_adc_allTypes->Write(H2_hit_slope_vs_adc_allTypes->GetName());
 
