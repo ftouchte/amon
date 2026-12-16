@@ -334,12 +334,12 @@ int main(int argc, char const *argv[]) {
     TFile *f = new TFile(output.c_str(), "RECREATE");
 
     /// --- Histograms
-    TH1D* h1_leadingEdgeTime = new TH1D("leadingEdgeTime", "leadingEdgeTime; leadingEdgeTime (ns); count", 100, 0, 1000);
-    TH1D* h1_baseline = new TH1D("baseline", "baseline; baseline (ADC); count", 100, 0, 700);
+    TH1D* h1_leadingEdgeTime = new TH1D("leadingEdgeTime", "leadingEdgeTime for wfType <= 2 and others ccdb cuts; leadingEdgeTime (ns); count", 100, 0, 1000);
+    TH1D* h1_baseline = new TH1D("baseline", "baseline for wfType <= 2; baseline (ADC); count", 100, 0, 700);
     TH1D* h1_firstSample = new TH1D("firstSample", "s0; s0 (ADC); count", 400, 100, 500);
-    TH1I* h1_wfType = new TH1I("wfType", "wfType; wfType; count", 7, 0, 7);
+    TH1I* h1_wfType = new TH1I("wfType", "wfType all WF; wfType; count", 7, 0, 7);
     TH1D* h1_occ = new TH1D("occupancy", "occupancy; wire number; count [%]", 576, 0, 576);
-    TH1D* h1_occ_after_cuts = new TH1D("occupancy_after_cuts", "occupancy; wire number; count [%]", 576, 0, 576);
+    TH1D* h1_occ_after_cuts = new TH1D("occupancy_after_cuts", "occupancy after ccdb cuts; wire number; count [%]", 576, 0, 576);
 
     TH1D* h1_baseline_constant = new TH1D("baseline_constant", "baseline constant; baseline constant (ADC); count", 100, 0, 700);
     TH1D* h1_baseline_slope = new TH1D("baseline_slope", "baseline slope; baseline slope (ADC); count", 100, -150, 150);
@@ -386,7 +386,8 @@ int main(int argc, char const *argv[]) {
 
     TH1D* H1_rising_time = new TH1D("h1_rising_time", "rising time based on the slope; time (ns); count", 100, 0, 700);
     TH1D* H1_delta_bin = new TH1D("h1_delta_bin", "#Delta bin = binSlopeMax - binMin; #Delta bin; count", 10, 0, 10);
-    TH1D* H1_delta_bin_nozero = new TH1D("h1_delta_bin_nozero", "#Delta bin = binSlopeMax - binMin with binmin != 0; #Delta bin; count", 10, 0, 10);
+    TH1D* H1_delta_bin_nozero = new TH1D("h1_delta_bin_nozero", "#Delta bin = binSlopeMax - binMin with binMin != 0; #Delta bin; count", 10, 0, 10);
+    TH2D* H2_delta_bin_nozero_vs_slope = new TH2D("h1_delta_bin_nozero_vs_slope", "#Delta bin = binSlopeMax - binMin with binMin != 0 vs slope; #Delta bin; count", 20, 0, 20, 10, 0, 10);
 
     TH2D* H2_hit_new_tot_vs_adc = new TH2D("hit_new_tot_vs_adc", "ADC vs ToT; ADC; ToT (ns)", 50, 1800, 3200, 50, 400, 700);
 
@@ -469,6 +470,7 @@ int main(int argc, char const *argv[]) {
                 std::vector<double> b = linear_regression(x,y);
 
                 int wfType = adcBank.getShort("wfType", row);
+
                 double leadingEdgeTime = adcBank.getFloat("leadingEdgeTime", row);
                 double ped = adcBank.getFloat("ped", row);
                 double amp = adcBank.getInt("ADC", row);
@@ -487,10 +489,15 @@ int main(int argc, char const *argv[]) {
                     h1_occ_after_cuts->Fill(slc2wire(sector, layer, component));
                 }
 
+                if (wfType <= 2 && ped >= 0 && ped <= 400 && tot >= 300 && tot <= 750 && amp >= 30){
+                    h1_leadingEdgeTime->Fill(leadingEdgeTime);
+                }
 
-                h1_leadingEdgeTime->Fill(leadingEdgeTime);
+                if (wfType <= 2) {
+                    h1_baseline->Fill(ped);
+                }
+
                 h1_wfType->Fill(wfType);
-                h1_baseline->Fill(ped);
                 h1_firstSample->Fill(wfBank.getShort("s1", row));
                 h1_baseline_constant->Fill(b[0]);
                 h1_baseline_slope->Fill(b[1]);
@@ -622,7 +629,10 @@ int main(int argc, char const *argv[]) {
                                         H1_diff_adc_wfType0->Fill(delta_adc);
                                         H1_rising_time->Fill(raw_adc/slope_max);
                                         H1_delta_bin->Fill(bin_slope_max - binMin);
-                                        if (binMin != 0) H1_delta_bin_nozero->Fill(bin_slope_max - binMin);
+                                        if (binMin != 0) {
+                                            H1_delta_bin_nozero->Fill(bin_slope_max - binMin);
+                                            H2_delta_bin_nozero_vs_slope->Fill(slope_max, bin_slope_max - binMin);
+                                        }
 
                                     }
 
@@ -763,6 +773,7 @@ int main(int argc, char const *argv[]) {
         H1_rising_time->Write(H1_rising_time->GetName());
         H1_delta_bin->Write(H1_delta_bin->GetName());
         H1_delta_bin_nozero->Write(H1_delta_bin_nozero->GetName());
+        H2_delta_bin_nozero_vs_slope->Write(H2_delta_bin_nozero_vs_slope->GetName());
 
         H2_hit_slope_vs_adc_allTypes->Write(H2_hit_slope_vs_adc_allTypes->GetName());
 
