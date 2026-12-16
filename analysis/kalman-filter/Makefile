@@ -37,7 +37,7 @@ LDFLAGS   :=
 #all:  showFile histo plot benchmark kfilter
 all: kfilter distance time2distance fitter kfmon lund-file clasrecon kfmon_data fOptions_test alignment lookat10gev lookat10gev_all_hits track_selection wire_disposition_dict wire_disposition occupancy debugHitSelection helium baseline
 
-baseline: baseline.o fOptions.o
+baseline: baseline.o fOptions.o AhdcCCDB.o
 	$(CXX) -o baseline.exe $^ $(HIPOLIBS) $(LZ4LIBS) $(ROOTLIBS) $(CCDBLIBS)
 
 helium: helium.o fOptions.o
